@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      try {
+        var s = localStorage.getItem('color-scheme');
+        if (s === 'light' || s === 'dark') {
+          document.querySelector('meta[name="color-scheme"]').content = s;
+        }
+      } catch (e) {}
+    </script>
+    <title>Cove — Private End-to-End Encrypted Chat</title>
+    <meta
+      name="description"
+      content="Simple, human, end-to-end encrypted 1v1 and group messaging with code-based entry, unlimited file sharing, and encrypted OpenStreetMap location pins."
+    />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <a href="#main-content" class="skip-link visually-hidden">Skip to main content</a>
+
+    <div id="app" class="app-root"></div>
+
+    <!-- Accessible persistent toast notifications container (popover="manual") -->
+    <div id="toast-region" class="toast-region" role="region" aria-label="Notifications"></div>
+    <p class="visually-hidden" id="sr-announcer-label">Status announcements</p>
+    <div id="sr-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+    <!-- Native Modal Dialogs -->
+    <dialog id="dlg-connect" class="modal" closedby="any" aria-labelledby="dlg-connect-title">
+      <div class="modal__head">
+        <h1 id="dlg-connect-title" class="modal__title">Start a conversation</h1>
+        <button type="button" class="icon-btn" data-close-dialog aria-label="Close dialog">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="segmented" role="tablist" aria-label="Conversation type">
+        <button type="button" role="tab" class="segmented__tab" data-connect-tab="direct" aria-selected="true">1v1 by code</button>
+        <button type="button" role="tab" class="segmented__tab" data-connect-tab="create-group" aria-selected="false">New group</button>
+        <button type="button" role="tab" class="segmented__tab" data-connect-tab="join-group" aria-selected="false">Join group</button>
+      </div>
+
+      <form id="form-direct" class="modal__body stack" novalidate>
+        <div class="field">
+          <label for="input-peer-code">Friend's chat code</label>
+          <span id="peer-code-hint" class="hint">Ask them for the short code shown in their Cove sidebar (e.g. SAGE-4821).</span>
+          <input
+            id="input-peer-code"
+            name="peerCode"
+            type="text"
+            class="mono-input"
+            placeholder="SAGE-4821"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="characters"
+            spellcheck="false"
+            aria-describedby="peer-code-hint"
+            required
+            autofocus
+          />
+        </div>
+        <p id="err-direct" class="form-error" role="alert" hidden></p>
+        <div class="modal__actions">
+          <button type="button" class="btn btn--ghost" data-close-dialog>Cancel</button>
+          <button type="submit" class="btn btn--primary">Open encrypted chat</button>
+        </div>
+      </form>
+
+      <form id="form-create-group" class="modal__body stack" hidden novalidate>
+        <div class="field">
+          <label for="input-group-title">Group name</label>
+          <input id="input-group-title" name="title" type="text" maxlength="64" placeholder="Weekend Trip, Study Circle…" required />
+        </div>
+        <div class="field">
+          <label for="input-group-desc">Description <span class="opt">(optional)</span></label>
+          <input id="input-group-desc" name="description" type="text" maxlength="200" placeholder="What is this group about?" />
+        </div>
+        <fieldset class="fieldset">
+          <legend>Group color</legend>
+          <div id="group-color-swatches" class="swatches"></div>
+        </fieldset>
+        <p class="privacy-note">A unique invite code will be generated. Messages and files are encrypted with a shared key wrapped privately for each member.</p>
+        <p id="err-create-group" class="form-error" role="alert" hidden></p>
+        <div class="modal__actions">
+          <button type="button" class="btn btn--ghost" data-close-dialog>Cancel</button>
+          <button type="submit" class="btn btn--primary">Create encrypted group</button>
+        </div>
+      </form>
+
+      <form id="form-join-group" class="modal__body stack" hidden novalidate>
+        <div class="field">
+          <label for="input-invite-code">Group invite code</label>
+          <span id="invite-code-hint" class="hint">Group codes start with GRP- (e.g. GRP-MINT-4092).</span>
+          <input
+            id="input-invite-code"
+            name="inviteCode"
+            type="text"
+            class="mono-input"
+            placeholder="GRP-MINT-4092"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="characters"
+            spellcheck="false"
+            aria-describedby="invite-code-hint"
+            required
+          />
+        </div>
+        <p id="err-join-group" class="form-error" role="alert" hidden></p>
+        <div class="modal__actions">
+          <button type="button" class="btn btn--ghost" data-close-dialog>Cancel</button>
+          <button type="submit" class="btn btn--primary">Join group</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="dlg-profile" class="modal" closedby="any" aria-labelledby="dlg-profile-title">
+      <div class="modal__head">
+        <h1 id="dlg-profile-title" class="modal__title">Your profile</h1>
+        <button type="button" class="icon-btn" data-close-dialog aria-label="Close dialog">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="dlg-profile-body" class="modal__body stack"></div>
+    </dialog>
+
+    <dialog id="dlg-settings" class="modal modal--wide" closedby="any" aria-labelledby="dlg-settings-title">
+      <div class="modal__head">
+        <h1 id="dlg-settings-title" class="modal__title">Settings &amp; Privacy</h1>
+        <button type="button" class="icon-btn" data-close-dialog aria-label="Close dialog">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="dlg-settings-body" class="modal__body stack"></div>
+    </dialog>
+
+    <dialog id="dlg-safety" class="modal" closedby="any" aria-labelledby="dlg-safety-title">
+      <div class="modal__head">
+        <h1 id="dlg-safety-title" class="modal__title">Encryption &amp; Details</h1>
+        <button type="button" class="icon-btn" data-close-dialog aria-label="Close dialog">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="dlg-safety-body" class="modal__body stack"></div>
+    </dialog>
+
+    <dialog id="dlg-location" class="modal modal--wide" closedby="any" aria-labelledby="dlg-location-title">
+      <div class="modal__head">
+        <h1 id="dlg-location-title" class="modal__title">Share encrypted location</h1>
+        <button type="button" class="icon-btn" data-close-dialog aria-label="Close dialog">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="dlg-location-body" class="modal__body stack"></div>
+    </dialog>
+
+    <dialog id="dlg-report" class="modal" closedby="any" aria-labelledby="dlg-report-title">
+      <div class="modal__head">
+        <h1 id="dlg-report-title" class="modal__title">Report an issue</h1>
+        <button type="button" class="icon-btn" data-close-dialog aria-label="Close dialog">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <form id="form-report" class="modal__body stack" novalidate>
+        <p class="privacy-note">Your encrypted chats stay private — Cove never attaches message contents automatically. Only what you type here is sent to the admin team.</p>
+        <div class="field">
+          <label for="report-category">Category</label>
+          <select id="report-category" name="category">
+            <option value="BUG">Bug or technical problem</option>
+            <option value="ABUSE">Abuse, harassment, or safety concern</option>
+            <option value="SPAM">Spam or unwanted contact</option>
+            <option value="SECURITY">Encryption or privacy question</option>
+            <option value="FILE_TRANSFER">File sharing issue</option>
+            <option value="OTHER">Something else</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="report-subject">Short summary</label>
+          <input id="report-subject" name="subject" type="text" maxlength="120" placeholder="e.g. Unable to send a large video file" required />
+        </div>
+        <div class="field">
+          <label for="report-description">Details</label>
+          <textarea id="report-description" name="description" rows="4" maxlength="3000" placeholder="Tell us what happened so we can help resolve it quickly." required></textarea>
+        </div>
+        <div class="field-row">
+          <div class="field">
+            <label for="report-target-code">Related code <span class="opt">(optional)</span></label>
+            <input id="report-target-code" name="reportedCode" type="text" class="mono-input" placeholder="e.g. SAGE-4821" autocomplete="off" spellcheck="false" />
+          </div>
+          <div class="field">
+            <label for="report-contact">Reply contact <span class="opt">(optional)</span></label>
+            <input id="report-contact" name="contactNote" type="text" maxlength="160" placeholder="Email or Cove code" />
+          </div>
+        </div>
+        <p id="err-report" class="form-error" role="alert" hidden></p>
+        <div id="report-success" class="success-banner" hidden></div>
+        <div class="modal__actions">
+          <button type="button" class="btn btn--ghost" data-close-dialog>Cancel</button>
+          <button type="submit" id="btn-submit-report" class="btn btn--primary">Submit report</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="dlg-admin-report" class="modal modal--wide" closedby="any" aria-labelledby="dlg-admin-report-title">
+      <div class="modal__head">
+        <h1 id="dlg-admin-report-title" class="modal__title">Report details</h1>
+        <button type="button" class="icon-btn" data-close-dialog aria-label="Close dialog">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="dlg-admin-report-body" class="modal__body stack"></div>
+    </dialog>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

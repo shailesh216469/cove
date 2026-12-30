@@ -1,0 +1,237 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum ConversationType {
+  DIRECT
+  GROUP
+}
+
+enum MemberRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum ReportStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+  DISMISSED
+}
+
+enum ReportCategory {
+  ABUSE
+  SPAM
+  BUG
+  SECURITY
+  FILE_TRANSFER
+  OTHER
+}
+
+model Profile {
+  id             String               @id @default(cuid())
+  chatCode       String               @unique
+  displayName    String
+  bio            String               @default("")
+  avatarColor    String               @default("#2d6a5c")
+  avatarEmoji    String               @default("🌿")
+  avatarDataUrl  String?
+  identityPubJwk Json
+  signingPubJwk  Json
+  authTokenHash  String
+  isFlagged      Boolean              @default(false)
+  flaggedReason  String?
+  readReceipts   Boolean              @default(true)
+  typingPrivacy  Boolean              @default(false)
+  lastSeenAt     DateTime             @default(now())
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  memberships    ConversationMember[]
+  sentMessages   Message[]
+  keyEnvelopes   GroupKeyEnvelope[]
+  uploadedFiles  EncryptedFile[]
+  reportsFiled   Report[]             @relation("ReportsFiled")
+  signalsSent    SignalMessage[]      @relation("SignalsSent")
+  signalsRecv    SignalMessage[]      @relation("SignalsRecv")
+
+  @@index([chatCode])
+  @@index([isFlagged])
+}
+
+model Conversation {
+  id              String               @id @default(cuid())
+  type            ConversationType
+  title           String?
+  description     String               @default("")
+  avatarColor     String               @default("#3a6073")
+  inviteCode      String?              @unique
+  directPairKey   String?              @unique
+  keyVersion      Int                  @default(1)
+  isDisabled      Boolean              @default(false)
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
+
+  members         ConversationMember[]
+  messages        Message[]
+  keyEnvelopes    GroupKeyEnvelope[]
+  files           EncryptedFile[]
+  reports         Report[]
+  signals         SignalMessage[]
+
+  @@index([inviteCode])
+  @@index([updatedAt])
+}
+
+model ConversationMember {
+  id             String       @id @default(cuid())
+  conversationId String
+  profileId      String
+  role           MemberRole   @default(MEMBER)
+  lastReadAt     DateTime     @default(now())
+  muted          Boolean      @default(false)
+  joinedAt       DateTime     @default(now())
+
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  profile        Profile      @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, profileId])
+  @@index([profileId])
+}
+
+model GroupKeyEnvelope {
+  id             String       @id @default(cuid())
+  conversationId String
+  recipientId    String
+  senderId       String
+  keyVersion     Int
+  ephemeralPub   Json
+  iv             String
+  ciphertext     String
+  signature      String
+  createdAt      DateTime     @default(now())
+
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  recipient      Profile      @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, recipientId, keyVersion])
+  @@index([conversationId, recipientId])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  senderId       String
+  // Ciphertext-only fields — server never receives plaintext, filenames, or coordinates
+  protocol       String       @default("cove-e2ee-v1")
+  ciphertext     String
+  iv             String
+  ephemeralPub   Json?
+  keyVersion     Int          @default(1)
+  signature      String
+  seq            Int          @default(0)
+  msgKindHint    String       @default("e2ee")
+  createdAt      DateTime     @default(now())
+
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender         Profile      @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@index([conversationId, id])
+}
+
+model EncryptedFile {
+  id             String       @id @default(cuid())
+  conversationId String
+  uploaderId     String
+  totalBytes     BigInt
+  chunkCount     Int
+  uploadedChunks Int          @default(0)
+  isComplete     Boolean      @default(false)
+  sha256Hex      String?
+  expiresAt      DateTime?
+  createdAt      DateTime     @default(now())
+
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  uploader       Profile      @relation(fields: [uploaderId], references: [id], onDelete: Cascade)
+  chunks         FileChunk[]
+
+  @@index([conversationId])
+  @@index([createdAt])
+}
+
+model FileChunk {
+  id         String        @id @default(cuid())
+  fileId     String
+  chunkIndex Int
+  data       Bytes
+  createdAt  DateTime      @default(now())
+
+  file       EncryptedFile @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@unique([fileId, chunkIndex])
+}
+
+model SignalMessage {
+  id             String       @id @default(cuid())
+  conversationId String
+  fromProfileId  String
+  toProfileId    String
+  signalType     String
+  payload        Json
+  createdAt      DateTime     @default(now())
+
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  fromProfile    Profile      @relation("SignalsSent", fields: [fromProfileId], references: [id], onDelete: Cascade)
+  toProfile      Profile      @relation("SignalsRecv", fields: [toProfileId], references: [id], onDelete: Cascade)
+
+  @@index([toProfileId, createdAt])
+  @@index([conversationId, toProfileId])
+}
+
+model Report {
+  id               String         @id @default(cuid())
+  ticketNumber     String         @unique
+  reporterId       String?
+  reporterCode     String?
+  reportedCode     String?
+  conversationId   String?
+  category         ReportCategory @default(OTHER)
+  subject          String
+  description      String
+  userContextNote  String         @default("")
+  contactNote      String         @default("")
+  status           ReportStatus   @default(OPEN)
+  priority         String         @default("NORMAL")
+  adminNotes       String         @default("")
+  resolvedByEmail  String?
+  resolvedAt       DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  reporter         Profile?       @relation("ReportsFiled", fields: [reporterId], references: [id], onDelete: SetNull)
+  conversation     Conversation?  @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+
+  @@index([status, createdAt])
+  @@index([category])
+  @@index([reportedCode])
+}
+
+model AdminAuditLog {
+  id         String   @id @default(cuid())
+  adminEmail String
+  action     String
+  targetId   String?
+  details    String   @default("")
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+}
